@@ -78,3 +78,12 @@ def test_build_tx_flex_bubble_colors_balance_and_buttons():
     )
     assert income_bubble["header"]["backgroundColor"] == "#1DB446"
     assert "+15,000.00 ฿" in str(income_bubble["header"])
+
+
+def test_menu_flex_bubble_is_valid_line_schema():
+    from linebot.v3.messaging import FlexContainer
+
+    bubble = line_service.build_menu_flex_bubble()
+    FlexContainer.from_dict(bubble)
+    assert bubble["footer"]["contents"][0]["action"]["text"] == "คำสั่ง"
+    assert "คำสั่งทั้งหมด" in line_service.HELP_COMMANDS_TEXT

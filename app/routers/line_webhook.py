@@ -31,8 +31,10 @@ from app.services.budget_service import (
 from app.services.categorizer import save_merchant_alias
 from app.services.gmail_sync import sync_user_gmail
 from app.services.line_service import (
+    HELP_COMMANDS_TEXT,
     build_category_quick_reply,
     build_delete_confirm_quick_reply,
+    build_menu_flex_bubble,
     build_tx_flex_bubble,
     download_line_image,
     push_text,
@@ -66,31 +68,89 @@ _PENDING_NOTE_TTL_SECONDS = 300
 INCOME_PREFIX_RE = re.compile(
     r"^(?:รายรับ|รับเงิน|เงินเข้า|ได้เงิน|เงินเดือน|โบนัส|รับ)(?:\s*(.*))?$"
 )
+SIGN_INCOME_RE = re.compile(r"^\+\s*([\d,]+(?:\.\d{1,2})?)(?:\s*(?:บาท|฿))?(?:\s+(.+))?$")
+SIGN_EXPENSE_RE = re.compile(r"^-\s*([\d,]+(?:\.\d{1,2})?)(?:\s*(?:บาท|฿))?(?:\s+(.+))?$")
+AMOUNT_FIRST_EXPENSE_RE = re.compile(r"^([\d,]+(?:\.\d{1,2})?)(?:\s*(?:บาท|฿))?\s+([^\d\s].*)$")
 EXPENSE_PREFIX_RE = re.compile(r"^(?:จ่าย|รายจ่าย|ซื้อ)\s+(.+)$")
 AMOUNT_RE = re.compile(r"([\d,]+(?:\.\d{1,2})?)")
+
+_RESERVED_WORDS = {
+    "วันนี้", "วัน", "d", "สัปดาห์นี้", "สัปดาห์", "วีคนี้", "w", "เดือนนี้", "เดือน", "m",
+    "ยอดคงเหลือ", "คงเหลือ", "เงินเหลือ", "ยอด", "ล่าสุด", "รายการ", "สรุป", "ยกเลิก",
+    "ค่าประจำ", "บิลประจำ", "รายจ่ายประจำ", "ค่าใช้จ่ายประจำ", "sub", "subscription", "subscriptions",
+    "งบ", "งบประมาณ", "ดูงบ", "เช็คงบ", "เชื่อม", "เชื่อมเมล", "gmail", "เริ่มใช้งาน",
+    "ซิงก์", "ซิงค์", "อัปเดต", "เช็คเมล", "เช็กเมล", "เช็คอีเมล", "เช็กอีเมล", "ซิงก์อีเมล",
+    "csv", "export", "โหลด", "ส่งออก", "เมนู", "คำสั่ง", "คำสั่งทั้งหมด", "ช่วย", "ช่วยเหลือ", "help", "?",
+}
+_RESERVED_PREFIXES = (
+    "ค้นหา ", "หา ", "โน้ต ", "งบ ", "ตั้งงบ ", "ล่าสุด ", "รายการ ",
+    "ซิงก์ ", "ซิงค์ ", "ซิงก์อีเมล ", "ซิงค์อีเมล ", "อัปเดต ", "export ", "ส่งออก ",
+)
 
 
 def parse_manual_transaction(text: str) -> Optional[ParsedTransaction]:
     """
     Parse quick manual cash/income entry messages from LINE chat.
     Examples:
-      - 'กาแฟ 65' -> expense 65 THB, merchant='กาแฟ'
-      - 'จ่าย ค่าไฟ 1200' -> expense 1200 THB, merchant='ค่าไฟ'
-      - 'รับเงิน 500' -> income 500 THB, merchant='รายรับ (กรอกเอง)'
-      - 'รับเงิน 15000 เงินเดือน' -> income 15000 THB, merchant='เงินเดือน'
-      - 'รายรับเดือนนี้ 15000' -> income 15000 THB, merchant='รายรับเดือนนี้'
-      - 'รับอาทิตย์นี้ 3000' -> income 3000 THB, merchant='รายรับอาทิตย์นี้'
+      - 'กาแฟ 65', '-65 กาแฟ', '65 กาแฟ', 'จ่าย ค่าไฟ 1200' -> expense
+      - '+500', '+500 ขายของ', '+15000 เงินเดือน', 'รับเงิน 500' -> income
+      - 'รายรับเดือนนี้ 15000', '+3000 อาทิตย์นี้' -> income
     """
     cleaned = text.strip()
     if not cleaned:
         return None
+    lower = cleaned.lower()
 
-    tx_type = "expense"
-    candidate = cleaned
+    # Fast shorthand: '+500' or '+500 ค่าขนม'
+    plus_m = SIGN_INCOME_RE.match(cleaned)
+    if plus_m:
+        amount = float(plus_m.group(1).replace(",", ""))
+        if amount <= 0:
+            return None
+        label = (plus_m.group(2) or "").strip()
+        if label in ("เดือนนี้", "อาทิตย์นี้", "สัปดาห์นี้", "วีคนี้", "วันนี้"):
+            merchant = f"รายรับ{label}"
+        else:
+            merchant = label or "รายรับ (กรอกเอง)"
+        return ParsedTransaction(
+            is_payment=True,
+            tx_date=datetime.now(BKK_TZ),
+            source_app="Manual",
+            bank_name=None,
+            account_no=None,
+            merchant=merchant,
+            amount=amount,
+            currency="THB",
+            tx_type="income",
+            category="รายรับ",
+            reference_id=f"manual-{uuid.uuid4().hex[:12]}",
+            confidence=0.95,
+        )
+
+    # Fast shorthand: '-65 กาแฟ'
+    minus_m = SIGN_EXPENSE_RE.match(cleaned)
+    if minus_m:
+        amount = float(minus_m.group(1).replace(",", ""))
+        if amount <= 0:
+            return None
+        merchant = (minus_m.group(2) or "").strip() or "รายจ่าย (กรอกเอง)"
+        return ParsedTransaction(
+            is_payment=True,
+            tx_date=datetime.now(BKK_TZ),
+            source_app="Manual",
+            bank_name=None,
+            account_no=None,
+            merchant=merchant,
+            amount=amount,
+            currency="THB",
+            tx_type="expense",
+            category="อื่นๆ",
+            reference_id=f"manual-{uuid.uuid4().hex[:12]}",
+            confidence=0.6,
+        )
 
     income_m = INCOME_PREFIX_RE.match(cleaned)
     if income_m:
-        tx_type = "income"
         rest = (income_m.group(1) or "").strip()
         if not rest:
             return None
@@ -103,7 +163,7 @@ def parse_manual_transaction(text: str) -> Optional[ParsedTransaction]:
             return None
         label = AMOUNT_RE.sub("", rest, count=1).strip(" -:")
         if label:
-            if label in ("เดือนนี้", "อาทิตย์นี้", "สัปดาห์นี้", "วันนี้"):
+            if label in ("เดือนนี้", "อาทิตย์นี้", "สัปดาห์นี้", "วีคนี้", "วันนี้"):
                 merchant = f"รายรับ{label}"
             elif prefix_word in ("รับ", "รับเงิน", "เงินเข้า", "ได้เงิน", "รายรับ"):
                 merchant = label
@@ -120,18 +180,38 @@ def parse_manual_transaction(text: str) -> Optional[ParsedTransaction]:
             merchant=merchant,
             amount=amount,
             currency="THB",
-            tx_type=tx_type,
+            tx_type="income",
             category="รายรับ",
             reference_id=f"manual-{uuid.uuid4().hex[:12]}",
             confidence=0.95,
         )
 
-    # Ignore pure summary/query keywords when not prefixed with income keyword
-    if cleaned in ("วันนี้", "สัปดาห์นี้", "เดือนนี้", "ยอดคงเหลือ", "ล่าสุด", "สรุป", "ยกเลิก"):
-        return None
-    if cleaned.startswith("ค้นหา ") or cleaned.startswith("หา ") or cleaned.startswith("โน้ต "):
+    # Ignore pure commands and command prefixes (e.g. 'ซิงก์ 7', 'ล่าสุด 20', 'งบ 15000')
+    if lower in _RESERVED_WORDS or any(lower.startswith(p) for p in _RESERVED_PREFIXES):
         return None
 
+    # Amount-first expense: '65 กาแฟ'
+    amt_first_m = AMOUNT_FIRST_EXPENSE_RE.match(cleaned)
+    if amt_first_m:
+        amount = float(amt_first_m.group(1).replace(",", ""))
+        merchant = amt_first_m.group(2).strip()
+        if amount > 0 and merchant:
+            return ParsedTransaction(
+                is_payment=True,
+                tx_date=datetime.now(BKK_TZ),
+                source_app="Manual",
+                bank_name=None,
+                account_no=None,
+                merchant=merchant,
+                amount=amount,
+                currency="THB",
+                tx_type="expense",
+                category="อื่นๆ",
+                reference_id=f"manual-{uuid.uuid4().hex[:12]}",
+                confidence=0.6,
+            )
+
+    candidate = cleaned
     exp_m = EXPENSE_PREFIX_RE.match(cleaned)
     if exp_m:
         candidate = exp_m.group(1).strip()
@@ -319,9 +399,20 @@ async def line_webhook(request: Request):
 
         text = event.message.text.strip()
 
-        # 1. Explicit Gmail connect command (works for new & existing users)
+        # 0. Menu & Help commands (available anytime, works on PC & mobile)
         lower_text = text.lower()
-        if any(k in lower_text for k in ("เชื่อมต่อ gmail", "เชื่อม gmail", "connect gmail", "เริ่มใช้งาน")):
+        if lower_text in ("คำสั่ง", "คำสั่งทั้งหมด", "ช่วยเหลือ", "ช่วย", "help", "?"):
+            reply_text(event.reply_token, HELP_COMMANDS_TEXT)
+            continue
+
+        if lower_text == "เมนู":
+            reply_flex(event.reply_token, "เมนู JodHai", build_menu_flex_bubble())
+            continue
+
+        # 1. Explicit Gmail connect command (works for new & existing users)
+        if lower_text in ("เชื่อม", "เชื่อมเมล", "gmail") or any(
+            k in lower_text for k in ("เชื่อมต่อ gmail", "เชื่อม gmail", "connect gmail", "เริ่มใช้งาน")
+        ):
             connect_url = build_gmail_connect_url(line_user_id)
             if connect_url:
                 reply_flex(
@@ -469,19 +560,24 @@ async def line_webhook(request: Request):
             continue
 
         # 5. Summary & query commands
-        if "ยอดคงเหลือ" in text or "คงเหลือ" in text:
+        if lower_text in ("เงินเหลือ", "ยอด", "ยอดคงเหลือ", "คงเหลือ") or "ยอดคงเหลือ" in text or "คงเหลือ" in text:
             reply_text(event.reply_token, get_user_balances(user_id))
-        elif text.startswith("ล่าสุด"):
-            rows = get_recent_transactions(user_id, limit=10)
-            reply_text(event.reply_token, format_transactions_list("🧾 10 รายการล่าสุด", rows))
+        elif text.startswith("ล่าสุด") or text.startswith("รายการ"):
+            count_m = re.search(r"(\d+)", text)
+            limit = min(max(int(count_m.group(1)), 1), 50) if count_m else 10
+            rows = get_recent_transactions(user_id, limit=limit)
+            reply_text(event.reply_token, format_transactions_list(f"🧾 {limit} รายการล่าสุด", rows))
         elif text.startswith("ค้นหา ") or text.startswith("หา "):
             keyword = text.split(" ", 1)[1].strip()
             rows = search_transactions(user_id, keyword, limit=10)
             reply_text(event.reply_token, format_transactions_list(f"🔎 ผลการค้นหา '{keyword}'", rows))
-        elif any(k in text.lower() for k in ("รายจ่ายประจำ", "ค่าใช้จ่ายประจำ", "subscription", "subscriptions")):
+        elif any(
+            k in lower_text
+            for k in ("ค่าประจำ", "บิลประจำ", "รายจ่ายประจำ", "ค่าใช้จ่ายประจำ", "subscription", "subscriptions")
+        ) or lower_text == "sub":
             subs = detect_subscriptions(user_id)
             reply_text(event.reply_token, format_subscriptions(subs))
-        elif text.lower().startswith("export") or text.startswith("ส่งออก"):
+        elif lower_text.startswith(("export", "csv", "โหลด", "ส่งออก")):
             url = build_csv_export_url(user_id)
             if url:
                 reply_text(
@@ -492,9 +588,12 @@ async def line_webhook(request: Request):
                 reply_text(
                     event.reply_token,
                     "ยังไม่ได้ตั้งค่า PUBLIC_BASE_URL ใน .env ครับ\n"
-                    "ตั้งค่าเป็น URL ของเซิร์ฟเวอร์ (เช่น https://xxxx.ngrok-free.app) แล้วพิมพ์ 'export เดือนนี้' ใหม่อีกครั้งครับ",
+                    "ตั้งค่าเป็น URL ของเซิร์ฟเวอร์ แล้วพิมพ์ 'csv' ใหม่อีกครั้งครับ",
                 )
-        elif any(k in lower_text for k in ("ซิงก์อีเมล", "ซิงค์อีเมล", "เช็คอีเมล", "เช็กอีเมล", "sync gmail")):
+        elif any(
+            k in lower_text
+            for k in ("ซิงก์", "ซิงค์", "อัปเดต", "เช็คเมล", "เช็กเมล", "เช็คอีเมล", "เช็กอีเมล", "ซิงก์อีเมล", "sync gmail")
+        ):
             u_res = (
                 supabase.table("users")
                 .select("id, line_user_id, registered_email, gmail_refresh_token, gmail_last_checked_at")
@@ -528,8 +627,10 @@ async def line_webhook(request: Request):
                         f"ซิงก์อีเมลเสร็จแล้วครับ ✅\nพบรายการใหม่ {result.get('created', 0)} รายการ",
                     )
                 except Exception:
-                    reply_text(event.reply_token, "ขออภัยครับ ซิงก์อีเมลไม่สำเร็จ กรุณาลองใหม่อีกครั้งหรือกด 'เชื่อมต่อ Gmail' ใหม่ครับ")
-        elif any(k in text for k in ("วันนี้", "สัปดาห์", "เดือน", "สรุป")):
+                    reply_text(event.reply_token, "ขออภัยครับ ซิงก์อีเมลไม่สำเร็จ กรุณาลองใหม่อีกครั้งหรือกด 'เชื่อม' ใหม่ครับ")
+        elif lower_text in ("d", "w", "m", "วัน", "วีคนี้", "เดือน") or any(
+            k in text for k in ("วันนี้", "สัปดาห์", "วีค", "เดือน", "สรุป")
+        ):
             title, start_dt, end_dt = get_date_range_for_keyword(text)
             summary = get_user_summary(user_id, start_dt, end_dt)
             bubble = build_summary_flex_bubble(title, summary)
@@ -537,12 +638,10 @@ async def line_webhook(request: Request):
         else:
             reply_text(
                 event.reply_token,
-                "ลองพิมพ์:\n"
-                "• วันนี้ / สัปดาห์นี้ / เดือนนี้ / ยอดคงเหลือ\n"
-                "• ล่าสุด / ค้นหา กาแฟ\n"
-                "• งบ อาหาร 6000 / งบประมาณ\n"
-                "• รายจ่ายประจำ / export เดือนนี้\n"
-                "• จดเอง: กาแฟ 65 / รับเงิน 500\n"
+                "ไม่เข้าใจคำสั่งครับ ลองพิมพ์:\n"
+                "• เมนู — การ์ดปุ่มกด\n"
+                "• คำสั่ง — แสดงคำสั่งทั้งหมด\n"
+                "• กาแฟ 65 / +500 ขายของ — จดรายการเอง\n"
                 "• หรือส่งรูปสลิปโอนเงินมาได้เลยครับ",
             )
 

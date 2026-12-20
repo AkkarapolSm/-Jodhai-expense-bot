@@ -8,11 +8,12 @@ BKK_TZ = timezone(timedelta(hours=7))
 def get_date_range_for_keyword(text: str) -> Tuple[str, datetime, datetime]:
     now = datetime.now(BKK_TZ)
     start_today = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    lower = text.strip().lower()
 
-    if "สัปดาห์" in text:
+    if "สัปดาห์" in lower or "วีค" in lower or lower == "w":
         start = start_today - timedelta(days=now.weekday())
         return "สรุปสัปดาห์นี้", start, now
-    if "เดือน" in text:
+    if "เดือน" in lower or lower == "m":
         start = start_today.replace(day=1)
         return "สรุปเดือนนี้", start, now
     return "สรุปวันนี้", start_today, now

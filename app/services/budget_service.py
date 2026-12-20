@@ -10,12 +10,21 @@ logger = logging.getLogger(__name__)
 BKK_TZ = timezone(timedelta(hours=7))
 
 BUDGET_SET_RE = re.compile(r"^(?:ตั้ง)?งบ\s+(\S+)\s+([\d,]+(?:\.\d{1,2})?)(?:\s*(?:บาท|฿))?$")
+BUDGET_OVERALL_SHORT_RE = re.compile(r"^(?:ตั้ง)?งบ\s+([\d,]+(?:\.\d{1,2})?)(?:\s*(?:บาท|฿))?$")
 BUDGET_ALIAS_OVERALL = {"รวม", "ทั้งหมด", "เดือนนี้", "all", "total"}
 
 
 def parse_budget_command(text: str) -> Optional[Tuple[str, float]]:
-    """Parse 'งบ อาหาร 6000' or 'ตั้งงบ รวม 15000'."""
-    m = BUDGET_SET_RE.match(text.strip())
+    """Parse 'งบ อาหาร 6000', 'ตั้งงบ รวม 15000', or shorthand 'งบ 15000'."""
+    cleaned = text.strip()
+    short_m = BUDGET_OVERALL_SHORT_RE.match(cleaned)
+    if short_m:
+        amount = float(short_m.group(1).replace(",", ""))
+        if amount <= 0:
+            return None
+        return "ทั้งหมด", amount
+
+    m = BUDGET_SET_RE.match(cleaned)
     if not m:
         return None
     category = m.group(1).strip()

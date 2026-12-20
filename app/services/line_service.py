@@ -31,6 +31,115 @@ DEFAULT_CATEGORIES = [
 
 BKK_TZ = timezone(timedelta(hours=7))
 
+HELP_COMMANDS_TEXT = (
+    "📖 คำสั่งทั้งหมดของ JodHai\n"
+    "\n"
+    "1) ดูสรุป & ยอดเงิน\n"
+    "• วันนี้ / วัน / d — สรุปวันนี้\n"
+    "• วีคนี้ / สัปดาห์นี้ / w — สรุปสัปดาห์นี้\n"
+    "• เดือนนี้ / เดือน / m — สรุปเดือนนี้\n"
+    "• เงินเหลือ / ยอด — ยอดคงเหลือทุกบัญชี\n"
+    "• เมนู — การ์ดรวมปุ่มกด (ใช้ได้ทั้งคอมและมือถือ)\n"
+    "\n"
+    "2) ดูรายการ & ค้นหา\n"
+    "• ล่าสุด / รายการ — 10 รายการล่าสุด (เช่น ล่าสุด 20)\n"
+    "• หา <คำ> / ค้นหา <คำ> — เช่น หา กาแฟ\n"
+    "• ค่าประจำ / บิลประจำ / sub — รายจ่ายซ้ำทุกเดือน\n"
+    "\n"
+    "3) จดรายรับ / รายจ่ายเอง\n"
+    "• รายจ่าย: กาแฟ 65, -65 กาแฟ, 65 กาแฟ\n"
+    "• รายรับ: +500, +500 ขายของ, รับเงิน 500\n"
+    "• รายรับช่วงเวลา: +3000 อาทิตย์นี้, +15000 เดือนนี้\n"
+    "• ส่งรูปสลิป / ใบเสร็จ — AI อ่านและกันซ้ำอัตโนมัติ\n"
+    "\n"
+    "4) งบประมาณ (เตือน 80% / 100%)\n"
+    "• งบ <หมวด> <จำนวน> — เช่น งบ อาหาร 6000\n"
+    "• งบ <จำนวน> — ตั้งงบรวมทั้งเดือน เช่น งบ 15000\n"
+    "• งบ — ดูสถานะงบเดือนนี้ทั้งหมด\n"
+    "\n"
+    "5) Gmail & Export\n"
+    "• เชื่อม / เชื่อมเมล / gmail — เชื่อมต่อ Gmail\n"
+    "• ซิงก์ / อัปเดต / เช็คเมล — ดึงอีเมลใหม่ทันที\n"
+    "• ซิงก์ 7 / ซิงก์ 30 — ดึงย้อนหลัง 7 หรือ 30 วัน\n"
+    "• csv / export / โหลด — ดาวน์โหลดไฟล์ CSV เดือนนี้\n"
+    "• คำสั่ง / help / ? — แสดงหน้านี้"
+)
+
+
+def _menu_btn(label: str, text: str, color: str) -> dict:
+    return {
+        "type": "button",
+        "style": "primary",
+        "color": color,
+        "height": "sm",
+        "flex": 1,
+        "action": {"type": "message", "label": label, "text": text},
+    }
+
+
+def build_menu_flex_bubble() -> dict:
+    return {
+        "type": "bubble",
+        "header": {
+            "type": "box",
+            "layout": "vertical",
+            "backgroundColor": "#1DB446",
+            "contents": [
+                {"type": "text", "text": "เมนู JodHai", "color": "#FFFFFF", "weight": "bold", "size": "lg"},
+                {"type": "text", "text": "แตะปุ่มเพื่อดูข้อมูลได้ทันที (ใช้ได้ทั้งคอมและมือถือ)", "color": "#FFFFFFCC", "size": "xs"},
+            ],
+        },
+        "body": {
+            "type": "box",
+            "layout": "vertical",
+            "spacing": "sm",
+            "contents": [
+                {
+                    "type": "box",
+                    "layout": "horizontal",
+                    "spacing": "sm",
+                    "contents": [
+                        _menu_btn("วันนี้", "วันนี้", "#1DB446"),
+                        _menu_btn("วีคนี้", "วีคนี้", "#00A352"),
+                        _menu_btn("เดือนนี้", "เดือนนี้", "#008B5E"),
+                    ],
+                },
+                {
+                    "type": "box",
+                    "layout": "horizontal",
+                    "spacing": "sm",
+                    "contents": [
+                        _menu_btn("เงินเหลือ", "เงินเหลือ", "#1976D2"),
+                        _menu_btn("ล่าสุด", "ล่าสุด", "#546E7A"),
+                        _menu_btn("งบ", "งบ", "#F57C00"),
+                    ],
+                },
+                {
+                    "type": "box",
+                    "layout": "horizontal",
+                    "spacing": "sm",
+                    "contents": [
+                        _menu_btn("ค่าประจำ", "ค่าประจำ", "#6A1B9A"),
+                        _menu_btn("ซิงก์", "ซิงก์", "#00838F"),
+                        _menu_btn("CSV", "csv", "#455A64"),
+                    ],
+                },
+            ],
+        },
+        "footer": {
+            "type": "box",
+            "layout": "vertical",
+            "contents": [
+                {
+                    "type": "button",
+                    "style": "secondary",
+                    "height": "sm",
+                    "action": {"type": "message", "label": "แสดงคำสั่งทั้งหมด", "text": "คำสั่ง"},
+                }
+            ],
+        },
+    }
+
 
 def _get_api_client() -> ApiClient:
     token = get_settings().line_channel_access_token.strip()

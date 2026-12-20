@@ -46,8 +46,29 @@ def test_parse_manual_income_and_period_income():
 
 
 def test_parse_manual_ignores_commands():
-    for cmd in ("วันนี้", "สัปดาห์นี้", "เดือนนี้", "ยอดคงเหลือ", "ล่าสุด", "ค้นหา กาแฟ", "สรุป"):
+    for cmd in (
+        "วันนี้", "วัน", "d", "วีคนี้", "สัปดาห์นี้", "w", "เดือนนี้", "เดือน", "m",
+        "ยอดคงเหลือ", "เงินเหลือ", "ยอด", "ล่าสุด", "ล่าสุด 20", "ค้นหา กาแฟ", "หา กาแฟ",
+        "สรุป", "ซิงก์ 7", "งบ 15000", "งบ", "ค่าประจำ", "csv", "เมนู", "คำสั่ง", "help", "?",
+    ):
         assert parse_manual_transaction(cmd) is None
+
+
+def test_parse_manual_shorthands():
+    inc1 = parse_manual_transaction("+500")
+    assert inc1 is not None and inc1.tx_type == "income" and inc1.amount == 500.0
+
+    inc2 = parse_manual_transaction("+500 ขายของ")
+    assert inc2 is not None and inc2.tx_type == "income" and inc2.merchant == "ขายของ"
+
+    inc3 = parse_manual_transaction("+3000 อาทิตย์นี้")
+    assert inc3 is not None and inc3.tx_type == "income" and inc3.merchant == "รายรับอาทิตย์นี้"
+
+    exp1 = parse_manual_transaction("-65 กาแฟ")
+    assert exp1 is not None and exp1.tx_type == "expense" and exp1.amount == 65.0 and exp1.merchant == "กาแฟ"
+
+    exp2 = parse_manual_transaction("65 กาแฟ")
+    assert exp2 is not None and exp2.tx_type == "expense" and exp2.amount == 65.0 and exp2.merchant == "กาแฟ"
 
 
 def test_format_transactions_list():

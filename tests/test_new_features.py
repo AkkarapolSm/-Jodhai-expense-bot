@@ -16,6 +16,7 @@ from scripts.setup_rich_menu import build_rich_menu_payload
 def test_parse_budget_command():
     assert budget_service.parse_budget_command("งบ อาหาร 6000") == ("อาหาร", 6000.0)
     assert budget_service.parse_budget_command("ตั้งงบ รวม 15,000 บาท") == ("ทั้งหมด", 15000.0)
+    assert budget_service.parse_budget_command("งบ 15000") == ("ทั้งหมด", 15000.0)
     assert budget_service.parse_budget_command("งบประมาณ") is None
 
 
