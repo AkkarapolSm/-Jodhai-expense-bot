@@ -1,0 +1,2 @@
+ALTER TABLE public.transactions
+ADD COLUMN IF NOT EXISTS line_notified_at timestamptz;
