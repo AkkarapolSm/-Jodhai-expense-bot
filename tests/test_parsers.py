@@ -43,18 +43,20 @@ def test_parse_kplus_available_balance_from_english_email():
 
 def test_parse_kplus_prefers_beneficiary_name_over_account_number():
     body = """
-    วันที่ทำรายการ: 20/12/2026 10:15:00
-    เลขที่รายการ: 016354101500ABC123
-    โอนจากบัญชี: xxx-x-x0366-x
+    วันที่ทำรายการ: 20/12/2026  19:53:39
+    เลขที่รายการ: 016354195339ATF08295
+    โอนเงินจากบัญชี: xxx-x-x0366-x
+    ธนาคารผู้รับเงิน: ธนาคารกสิกรไทย
     เพื่อเข้าบัญชี: 121-2-78011-8
-    ชื่อบัญชีผู้รับ: นาย อัครพล สิมลี
-    จำนวนเงิน (บาท): 500.00
-    ยอดถอนได้ (บาท): 1,200.50
+    ชื่อบัญชี: นาย อัครพล สิมลี
+    จำนวนเงิน (บาท): 20.00
+    ยอดถอนได้ (บาท): 572.13
     """
 
     tx = parse_kplus_email("แจ้งผลการทำรายการโอนเงิน", body)
 
     assert tx is not None
-    assert tx.merchant == "นาย อัครพล สิมลี"
-    assert tx.amount == 500.00
-    assert tx.current_balance == 1200.50
+    assert tx.account_no == "xxx-x-x0366-x"
+    assert tx.merchant == "นาย อัครพล สิมลี (121-2-78011-8)"
+    assert tx.amount == 20.00
+    assert tx.current_balance == 572.13
