@@ -5,10 +5,12 @@ import pytest
 from app.parsers import slip_parser
 from app.parsers.banks import (
     parse_bay_email,
+    parse_bbl_email,
     parse_ktb_email,
     parse_scb_email,
     parse_truemoney_email,
 )
+from app.services.gmail_sync import NON_PAYMENT_SUBJECT_RE, PAYMENT_SUBJECT_RE
 from app.services import budget_service, report_service
 from scripts.setup_rich_menu import build_rich_menu_payload
 
@@ -170,3 +172,47 @@ def test_rich_menu_payload_has_six_areas():
     assert len(payload["areas"]) == 6
     texts = [a["action"]["text"] for a in payload["areas"]]
     assert texts == ["วันนี้", "สัปดาห์นี้", "เดือนนี้", "ยอดคงเหลือ", "ล่าสุด", "งบประมาณ"]
+
+
+def test_real_scb_easy_multiline_email_and_filters():
+    subj = "แจ้งเตือนจากแอป SCB Easy: บริการอัตโนมัติแจ้งเตือนการทำธุรกรรม"
+    login_subj = "แจ้งเตือนจากแอพ SCB Easy: บริการอัตโนมัติแจ้งเตือนการเข้าสู่ระบบ"
+    assert PAYMENT_SUBJECT_RE.search(subj)
+    assert not NON_PAYMENT_SUBJECT_RE.search(subj)
+    assert NON_PAYMENT_SUBJECT_RE.search(login_subj)
+
+    body = """
+    เรียน อัครพล สิมลี
+    ประเภทของรายการ:
+    โอนเงินพร้อมเพย์
+    รายละเอียด:
+    จาก ธนาคารไทยพาณิชย์ เบอร์บัญชี
+    xxxxxx8417
+    ไปยัง หมายเลขพร้อมเพย์ผู้รับเงิน
+    0946454578
+    จำนวนเงิน
+    2.00 บาท
+    วันและเวลาการทำรายการ:
+    20 ธ.ค. 2569 ณ 22:50:03
+    """
+    tx = parse_scb_email(subj, body)
+    assert tx is not None
+    assert tx.bank_name == "SCB"
+    assert tx.account_no == "xxxxxx8417"
+    assert tx.amount == 2.00
+    assert tx.tx_date.year == 2026 and tx.tx_date.month == 12 and tx.tx_date.day == 20
+    assert "0946454578" in tx.merchant
+    assert tx.reference_id is not None and tx.reference_id.startswith("scb-")
+
+    bbl = parse_bbl_email(
+        "แจ้งเตือนการโอนเงินธนาคารกรุงเทพ",
+        """
+        วันที่ทำรายการ: 20 ธ.ค. 2569 เวลา 22:15:00 น.
+        เลขที่อ้างอิง: BBL20261220
+        จากบัญชี: xxx-x-x5555-x
+        บัญชีผู้รับ: นาย ทดสอบ ระบบ
+        จำนวนเงิน (บาท): 100.00
+        """,
+    )
+    assert bbl is not None and bbl.bank_name == "BBL" and bbl.amount == 100.0
+    assert bbl.tx_date.year == 2026

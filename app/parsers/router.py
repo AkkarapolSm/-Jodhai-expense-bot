@@ -2,6 +2,7 @@ from typing import Optional
 from bs4 import BeautifulSoup
 from app.parsers.banks import (
     parse_bay_email,
+    parse_bbl_email,
     parse_ktb_email,
     parse_scb_email,
     parse_truemoney_email,
@@ -46,6 +47,12 @@ async def parse_email(
         scb_tx = parse_scb_email(subject, text)
         if scb_tx is not None:
             return scb_tx
+
+    # Fast-path: Bangkok Bank (BBL / Bualuang) regex parser
+    if any(k in sender_lower for k in ("bangkokbank", "bualuang", "บัวหลวง", "กรุงเทพ")) or "bangkok bank" in text.lower():
+        bbl_tx = parse_bbl_email(subject, text)
+        if bbl_tx is not None:
+            return bbl_tx
 
     # Fast-path: Krungthai (KTB) regex parser
     if "krungthai" in sender_lower or "ktb" in sender_lower or "กรุงไทย" in sender_lower:

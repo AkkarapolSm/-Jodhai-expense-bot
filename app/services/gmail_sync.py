@@ -17,16 +17,17 @@ logger = logging.getLogger(__name__)
 BKK_TZ = timezone(timedelta(hours=7))
 
 PAYMENT_SUBJECT_RE = re.compile(
-    r"แจ้งผลการทำรายการ|ชำระเงิน|โอนเงิน|ใบเสร็จ|ตัดเงิน|เงินเข้า|payment|transfer|receipt|transaction|charged|debited|purchase|order confirmation",
+    r"แจ้งผลการทำรายการ|ทำธุรกรรม|แจ้งเตือนการทำรายการ|แจ้งเตือนรายการ|ชำระเงิน|โอนเงิน|ใบเสร็จ|ตัดเงิน|หักบัญชี|เงินเข้า|รับโอน|funds transfer|payment|transfer|receipt|transaction|charged|debited|purchase|order confirmation",
     re.IGNORECASE,
 )
 NON_PAYMENT_SUBJECT_RE = re.compile(
-    r"newsletter|new season|free draws|monthly build|developer program|policy update|อัปเดตนโยบาย|ยอดเกินกำหนด|overdue|payment due|payment issue|payment failed|payment method|อัปเดตการชำระเงิน|suspended|สิ้นสุด|expired",
+    r"เข้าสู่ระบบ|login|sign[\s\-]?in|\botp\b|newsletter|new season|free draws|monthly build|developer program|policy update|อัปเดตนโยบาย|ยอดเกินกำหนด|overdue|payment due|payment issue|payment failed|payment method|อัปเดตการชำระเงิน|suspended|สิ้นสุด|expired",
     re.IGNORECASE,
 )
 GMAIL_QUERY_BASE = (
-    '{from:kplus@kasikornbank.com from:scbeasy@scb.co.th from:krungthai.com from:krungsri.com from:truemoney.com '
-    'subject:"แจ้งผลการทำรายการ" subject:"ชำระเงิน" subject:โอนเงิน subject:ใบเสร็จ subject:ตัดเงิน '
+    '{from:kasikornbank.com from:scb.co.th from:krungthai.com from:krungsri.com '
+    'from:bangkokbank.com from:bualuang.co.th from:ttbbank.com from:gsb.or.th from:truemoney.com '
+    'subject:"แจ้งผลการทำรายการ" subject:"ทำธุรกรรม" subject:"ชำระเงิน" subject:โอนเงิน subject:ใบเสร็จ subject:ตัดเงิน subject:เงินเข้า '
     'subject:payment subject:transfer subject:receipt subject:transaction subject:charged subject:debited subject:purchase subject:"order confirmation"} '
     '-category:promotions -category:social -category:forums'
 )
